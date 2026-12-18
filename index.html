@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zero-Server CSV &amp; JSON Data Explorer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --good: #22c55e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      line-height: 1.5;
+    }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { font-size: 1.25rem; font-weight: 700; }
+    .subtitle { color: var(--muted); font-size: 0.85rem; }
+    .badge {
+      font-size: 0.75rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+      background: var(--card);
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    button, .file-label {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:hover, .file-label:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.secondary:hover { background: #334155; }
+    input[type="file"] { display: none; }
+    input[type="text"], select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      min-width: 180px;
+      flex: 1;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .stat-card {
+      background: var(--card);
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .stat-label { font-size: 0.75rem; color: var(--muted); }
+    .stat-value { font-size: 1.25rem; font-weight: 700; margin-top: 2px; }
+    .table-wrap {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    th {
+      background: #0f172a;
+      color: var(--accent);
+      cursor: pointer;
+      user-select: none;
+      position: sticky;
+      top: 0;
+    }
+    th:hover { background: #172554; }
+    tr:hover td { background: rgba(255, 255, 255, 0.03); }
+    .empty {
+      padding: 36px 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .null-cell { color: var(--warn); font-style: italic; }
+    .footer-note {
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Zero-Server CSV &amp; JSON Data Explorer</h1>
+        <div class="subtitle">100% browser-based · Files never leave your device</div>
+      </div>
+      <span class="badge">Single-File Utility</span>
+    </header>
+
+    <div class="controls">
+      <label class="file-label">
+        Upload CSV / JSON
+        <input type="file" id="fileInput" accept=".csv,.json,.jsonl" />
+      </label>
+      <button class="secondary" id="sampleBtn">Load Sample Data</button>
+      <input type="text" id="searchInput" placeholder="Search all columns..." disabled />
+      <select id="columnFilter" disabled>
+        <option value="">All Columns</option>
+      </select>
+      <button class="secondary" id="exportBtn" disabled>Export Filtered CSV</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-label">Visible Rows</div>
+        <div class="stat-value" id="statRows">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Columns</div>
+        <div class="stat-value" id="statCols">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Missing / Null Cells</div>
+        <div class="stat-value" id="statNulls">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Source Size</div>
+        <div class="stat-value" id="statSize">0 KB</div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <div id="emptyState" class="empty">
+        Upload a <strong>.csv</strong>, <strong>.json</strong>, or <strong>.jsonl</strong> file — or click <strong>Load Sample Data</strong> to preview.
+      </div>
+      <table id="dataTable" style="display: none;">
+        <thead id="tableHead"></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+    <div class="footer-note" id="footerNote"></div>
+  </div>
+
+  <script>
+    let allRows = [];
+    let filteredRows = [];
+    let columns = [];
+    let sortCol = null;
+    let sortAsc = true;
+    const MAX_PREVIEW = 250;
+
+    const fileInput = document.getElementById("fileInput");
+    const sampleBtn = document.getElementById("sampleBtn");
+    const searchInput = document.getElementById("searchInput");
+    const columnFilter = document.getElementById("columnFilter");
+    const exportBtn = document.getElementById("exportBtn");
+    const dataTable = document.getElementById("dataTable");
+    const tableHead = document.getElementById("tableHead");
+    const tableBody = document.getElementById("tableBody");
+    const emptyState = document.getElementById("emptyState");
+    const footerNote = document.getElementById("footerNote");
+
+    function parseCSV(text) {
+      const rows = [];
+      let row = [], cell = "", inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i], next = text[i + 1];
+        if (ch === '"' && inQuotes && next === '"') { cell += '"'; i++; }
+        else if (ch === '"') { inQuotes = !inQuotes; }
+        else if (ch === "," && !inQuotes) { row.push(cell); cell = ""; }
+        else if ((ch === "\n" || ch === "\r") && !inQuotes) {
+          if (ch === "\r" && next === "\n") i++;
+          row.push(cell);
+          if (row.some(c => c.trim() !== "")) rows.push(row);
+          row = []; cell = "";
+        } else { cell += ch; }
+      }
+      if (cell.length > 0 || row.length > 0) {
+        row.push(cell);
+        if (row.some(c => c.trim() !== "")) rows.push(row);
+      }
+      if (rows.length === 0) return [];
+      const headers = rows[0].map((h, idx) => h.trim() || `col_${idx + 1}`);
+      return rows.slice(1).map(r => {
+        const obj = {};
+        headers.forEach((h, idx) => { obj[h] = (r[idx] ?? "").trim(); });
+        return obj;
+      });
+    }
+
+    function loadDataset(rows, byteSize = 0) {
+      if (!rows || !rows.length) {
+        alert("No valid rows found in this file.");
+        return;
+      }
+      allRows = rows;
+      columns = Array.from(new Set(rows.flatMap(r => Object.keys(r))));
+      sortCol = null;
+      sortAsc = true;
+
+      columnFilter.innerHTML = `<option value="">All Columns</option>` +
+        columns.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+
+      searchInput.value = "";
+      searchInput.disabled = false;
+      columnFilter.disabled = false;
+      exportBtn.disabled = false;
+      document.getElementById("statSize").textContent = (byteSize / 1024).toFixed(1) + " KB";
+
+      applyFilters();
+    }
+
+    function applyFilters() {
+      const q = searchInput.value.trim().toLowerCase();
+      const col = columnFilter.value;
+
+      filteredRows = allRows.filter(row => {
+        if (!q) return true;
+        if (col) return String(row[col] ?? "").toLowerCase().includes(q);
+        return columns.some(c => String(row[c] ?? "").toLowerCase().includes(q));
+      });
+
+      if (sortCol) {
+        filteredRows.sort((a, b) => {
+          const av = a[sortCol] ?? "";
+          const bv = b[sortCol] ?? "";
+          const an = Number(av), bn = Number(bv);
+          if (av !== "" && bv !== "" && !isNaN(an) && !isNaN(bn)) {
+            return sortAsc ? an - bn : bn - an;
+          }
+          return sortAsc
+            ? String(av).localeCompare(String(bv))
+            : String(bv).localeCompare(String(av));
+        });
+      }
+
+      renderTable();
+    }
+
+    function renderTable() {
+      let nulls = 0;
+      filteredRows.forEach(r => {
+        columns.forEach(c => {
+          const v = r[c];
+          if (v === null || v === undefined || String(v).trim() === "") nulls++;
+        });
+      });
+
+      document.getElementById("statRows").textContent = filteredRows.length.toLocaleString();
+      document.getElementById("statCols").textContent = columns.length;
+      document.getElementById("statNulls").textContent = nulls.toLocaleString();
+
+      if (filteredRows.length === 0) {
+        dataTable.style.display = "none";
+        emptyState.style.display = "block";
+        emptyState.textContent = "No rows match your current filter.";
+        footerNote.textContent = "";
+        return;
+      }
+
+      emptyState.style.display = "none";
+      dataTable.style.display = "table";
+
+      tableHead.innerHTML = `<tr>` + columns.map(c => {
+        const arrow = sortCol === c ? (sortAsc ? " ▲" : " ▼") : "";
+        return `<th data-col="${escapeHtml(c)}">${escapeHtml(c)}${arrow}</th>`;
+      }).join("") + `</tr>`;
+
+      tableHead.querySelectorAll("th").forEach(th => {
+        th.addEventListener("click", () => {
+          const c = th.getAttribute("data-col");
+          if (sortCol === c) sortAsc = !sortAsc;
+          else { sortCol = c; sortAsc = true; }
+          applyFilters();
+        });
+      });
+
+      const slice = filteredRows.slice(0, MAX_PREVIEW);
+      tableBody.innerHTML = slice.map(row => `<tr>` + columns.map(c => {
+        const v = row[c];
+        if (v === null || v === undefined || String(v).trim() === "") {
+          return `<td class="null-cell">null</td>`;
+        }
+        return `<td title="${escapeHtml(String(v))}">${escapeHtml(String(v))}</td>`;
+      }).join("") + `</tr>`).join("");
+
+      footerNote.textContent = filteredRows.length > MAX_PREVIEW
+        ? `Showing first ${MAX_PREVIEW} of ${filteredRows.length.toLocaleString()} rows. Export CSV to download all filtered rows.`
+        : `Showing all ${filteredRows.length.toLocaleString()} rows.`;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = reader.result;
+        try {
+          if (file.name.endsWith(".json")) {
+            const parsed = JSON.parse(text);
+            loadDataset(Array.isArray(parsed) ? parsed : [parsed], file.size);
+          } else if (file.name.endsWith(".jsonl")) {
+            const lines = text.split(/\r?\n/).filter(l => l.trim());
+            loadDataset(lines.map(l => JSON.parse(l)), file.size);
+          } else {
+            loadDataset(parseCSV(text), file.size);
+          }
+        } catch (err) {
+          alert("Could not parse file: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    sampleBtn.addEventListener("click", () => {
+      const sample = [
+        { id: 1001, account: "Acme SaaS", plan: "Pro", mrr_usd: 499, status: "active", region: "US" },
+        { id: 1002, account: "Nova Cloud", plan: "Enterprise", mrr_usd: 1850, status: "active", region: "EU" },
+        { id: 1003, account: "BrightOps", plan: "Starter", mrr_usd: 99, status: "churned", region: "IN" },
+        { id: 1004, account: "Kinetix AI", plan: "Pro", mrr_usd: 499, status: "trial", region: "US" },
+        { id: 1005, account: "PulseData", plan: "Starter", mrr_usd: null, status: "active", region: "UK" }
+      ];
+      loadDataset(sample, JSON.stringify(sample).length);
+    });
+
+    searchInput.addEventListener("input", applyFilters);
+    columnFilter.addEventListener("change", applyFilters);
+
+    exportBtn.addEventListener("click", () => {
+      if (!filteredRows.length) return;
+      const header = columns.map(c => `"${c.replace(/"/g, '""')}"`).join(",");
+      const body = filteredRows.map(r =>
+        columns.map(c => `"${String(r[c] ?? "").replace(/"/g, '""')}"`).join(",")
+      ).join("\n");
+      const blob = new Blob([header + "\n" + body], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "filtered_data.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
